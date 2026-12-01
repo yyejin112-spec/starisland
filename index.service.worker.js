@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796094354|8582038-root-nav-v1';
+const CACHE_VERSION = '1796094354|8582038-root-nav-v2';
 /** @type {string} */
 const CACHE_PREFIX = '별빛섬 키우기-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
@@ -20,8 +20,17 @@ const CACHED_FILES = ["index.html","index.js","index.offline.html","index.icon.p
 const CACHEABLE_FILES = ["index.wasm","index.pck"];
 const FULL_CACHE = CACHED_FILES.concat(CACHEABLE_FILES);
 
+// starisland-versioned-fetch: a new SW must not copy an old CDN/browser response.
+async function fetchFresh(request) {
+	const url = new URL(typeof request === 'string' ? request : request.url, self.registration.scope);
+	url.searchParams.set('__starisland_cache', CACHE_VERSION);
+	const response = await self.fetch(url.href, { cache: 'reload', credentials: 'same-origin' });
+	if (!response.ok) throw new Error('Precache failed: ' + url.pathname);
+	return response;
+}
+
 self.addEventListener('install', (event) => {
-	event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(CACHED_FILES.map((name) => new Request(name, { cache: 'no-cache' })))));
+	event.waitUntil(caches.open(CACHE_NAME).then((cache) => Promise.all(CACHED_FILES.map(async (name) => { await cache.put(name, await fetchFresh(name)); }))));
 });
 
 self.addEventListener('activate', (event) => {
@@ -72,7 +81,7 @@ async function fetchAndCache(event, cache, isCacheable) {
 	let response = await event.preloadResponse;
 	if (response == null) {
 		// Or, go over network.
-		response = await self.fetch(event.request, { cache: 'no-cache' });
+		response = isCacheable ? await fetchFresh(event.request) : await self.fetch(event.request);
 	}
 
 	if (ENSURE_CROSSORIGIN_ISOLATION_HEADERS) {
